@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Veterinaria</title>
+    
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    
+<script>
+    const gifs = {
+       "Perro": "https://i.pinimg.com/originals/e7/de/ee/e7deee5157066b83cdb1fc9c45082e12.gif", 
+       "Gato": "https://i.pinimg.com/originals/28/f6/66/28f6660a0daae295db6904968de7aeff.gif", 
+       "Loro": "https://media0.giphy.com/media/v1.Y2lkPTZjMDliOTUyajF2cGYyc3ZqOWtqNjF5cWRxbG1uYm1lZmZtbDZ1cGZ2bHc4eW11YyZlcD12MV9zdGlja2Vyc19zZWFyY2gmY3Q9cw/IURYMmloHWzmKihgQ2/giphy.gif", 
+       "Hamster": "https://i.pinimg.com/originals/26/db/16/26db16e08aaa509a32b264240fb8616a.gif", 
+       "Conejo": "https://i.pinimg.com/originals/99/fa/b6/99fab6a662ec71a8070a9a3631fd2b53.gif", 
+       "Tortuga": "https://i.pinimg.com/originals/87/84/a2/8784a2a12fe1341c46e5ff640c6094ae.gif", 
+       "Hurón": "https://i.pinimg.com/originals/d0/77/39/d07739951659b0077f303d3f9453463d.gif", 
+       "Pez": "https://www.clipartmax.com/png/full/217-2170151_download-pescado-animado-gif.png", 
+       "Iguana":"https://i.pinimg.com/originals/75/90/2a/75902a0a864708e6198f07c33faabdee.gif", 
+       "Erizo": "https://i.pinimg.com/originals/da/63/74/da6374dd55cdf0085cdc66278a303564.gif"
+    };
+
+    let citas = JSON.parse(localStorage.getItem('vets_final_v13')) || [];
+    let modalJS;
+
+    document.addEventListener('DOMContentLoaded', function() {
+        modalJS = new bootstrap.Modal(document.getElementById('modalCita'));
+        document.getElementById('fecha').min = new Date().toISOString().split('T')[0];
+        renderizarCitas();
+        document.getElementById('formCita').addEventListener('submit', guardarCita);
+    });
+
+    function abrirModalCrear() {
+        document.getElementById('formCita').reset();
+        document.getElementById('editId').value = '';
+        document.getElementById('tituloModal').innerText = "Agendar Cita";
+        modalJS.show();
+    }
+
+    function guardarCita(e) {
+        e.preventDefault();
+        const fechaVal = document.getElementById('fecha').value;
+        const horaVal = document.getElementById('hora').value;
+        const fechaFull = new Date(`${fechaVal}T${horaVal}`);
+        
+        if (fechaFull <= new Date()) { 
+            Swal.fire('Error en Tiempo', 'No puedes viajar al pasado.', 'error'); 
+            return; 
+        }
+
+        const horaH = fechaFull.getHours();
+        if (horaH < 8 || horaH >= 20) { 
+            Swal.fire('Cerrado', 'Atendemos de 8:00 AM a 8:00 PM.', 'info'); 
+            return; 
+        }
+
+        const editId = document.getElementById('editId').value;
+        const datos = {
+            mascota: document.getElementById('nombreMascota').value,
+            propietario: document.getElementById('propietario').value,
+            telefono: document.getElementById('telefono').value,
+            fecha: fechaVal,
+            hora: horaVal,
+            tipo: document.getElementById('tipoMascota').value,
+            sintomas: document.getElementById('sintomas').value,
+            estado: document.getElementById('estadoForm').value
+        };
+
+        if (editId) {
+            citas = citas.map(c => c.id === editId ? { ...c, ...datos } : c);
+            Swal.fire('¡Listo!', 'Información actualizada.', 'success');
+        } else {
+            const nuevoId = "VET-" + Math.floor(Math.random() * 900 + 100) + Date.now().toString().slice(-4);
+            citas.push({ ...datos, id: nuevoId });
+            Swal.fire('¡Éxito!', 'Cita agendada.', 'success');
+        }
+        
+        guardarYRefrescar();
+        modalJS.hide();
+    }
+
+    function renderizarCitas() {
+        const contenedor = document.getElementById('contenedorCitas');
+        const filtro = document.getElementById('filtroEstadoPrincipal').value;
+        contenedor.innerHTML = '';
+        
+        const filtradas = (filtro === 'Todos') ? citas : citas.filter(c => c.estado === filtro);
+
+        if (filtradas.length === 0) {
+            contenedor.innerHTML = `<div class="empty-state"><h3>No hay citas para mostrar</h3></div>`;
+            return;
+        }
+
+        filtradas.forEach(c => {
+            const div = document.createElement('div');
+            div.className = 'col-md-6 col-lg-4 mb-4';
+            div.innerHTML = `
+                <div class="card card-cita p-3">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <div>
+                            <span class="badge-id">ID: ${c.id}</span>
+                            <h4 class="fw-bold mt-1 mb-0" style="color: #2c3e50">${c.mascota}</h4>
+                        </div>
+                        <img src="${gifs[c.tipo]}" class="img-mascota shadow-sm">
+                    </div>
+                    <div class="info-body">
+                        <div class="info-row text-secondary d-flex justify-content-between align-items-center">
+                            <span>🐾 <b>Especie:</b> ${c.tipo}</span>
+                            <select class="select-estado-rapido" onchange="cambiarEstado('${c.id}', this.value)">
+                                <option value="Abierta" ${c.estado === 'Abierta' ? 'selected' : ''}>Abierta</option>
+                                <option value="Terminada" ${c.estado === 'Terminada' ? 'selected' : ''}>Terminada</option>
+                                <option value="Anulada" ${c.estado === 'Anulada' ? 'selected' : ''}>Anulada</option>
+                            </select>
+                        </div>
+                        <div class="info-row">👤 <b>Dueño:</b> ${c.propietario}</div>
+                        <div class="info-row">📞 <b>Teléfono:</b> <span class="text-primary">${c.telefono}</span></div>
+                        <div class="info-row">📅 <b>Fecha:</b> ${c.fecha}</div>
+                        <div class="info-row">⏰ <b>Hora:</b> ${c.hora}</div>
+                        <div class="mt-2 p-2 rounded bg-light border small text-muted"><b>Motivo:</b> ${c.sintomas}</div>
+                    </div>
+                    <div class="row g-1 mt-3 pt-3 border-top">
+                        <div class="col-6"><button onclick="editarCita('${c.id}')" class="btn btn-sm btn-outline-primary w-100">✏️ Editar</button></div>
+                        <div class="col-6"><button onclick="eliminarDefinitivo('${c.id}')" class="btn btn-sm btn-outline-danger w-100">🗑️ Borrar</button></div>
+                    </div>
+                </div>`;
+            contenedor.appendChild(div);
+        });
+    }
+
+    function editarCita(id) {
+        const c = citas.find(cita => cita.id === id);
+        if(!c) return;
+        document.getElementById('editId').value = c.id;
+        document.getElementById('nombreMascota').value = c.mascota;
+        document.getElementById('propietario').value = c.propietario;
+        document.getElementById('telefono').value = c.telefono;
+        document.getElementById('fecha').value = c.fecha;
+        document.getElementById('hora').value = c.hora;
+        document.getElementById('tipoMascota').value = c.tipo;
+        document.getElementById('sintomas').value = c.sintomas;
+        document.getElementById('estadoForm').value = c.estado;
+        document.getElementById('tituloModal').innerText = "Editar Cita";
+        modalJS.show();
+    }
+
+    function cambiarEstado(id, nuevo) {
+        citas = citas.map(c => c.id === id ? {...c, estado: nuevo} : c);
+        guardarYRefrescar();
+        Swal.fire({
+            title: 'Estado Actualizado',
+            text: `La cita ahora es: ${nuevo}`,
+            icon: 'success',
+            timer: 1200,
+            showConfirmButton: false
+        });
+    }
+
+    function eliminarDefinitivo(id) {
+        Swal.fire({
+            title: '¿Eliminar cita?',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#d33',
+            confirmButtonText: 'Borrar'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                citas = citas.filter(c => c.id !== id);
+                guardarYRefrescar();
+            }
+        });
+    }
+
+    function guardarYRefrescar() {
+        localStorage.setItem('vets_final_v13', JSON.stringify(citas));
+        renderizarCitas();
+    }
+</script>
+  <style>
+        :root {
+            --celeste: #87CEEB;
+            --menta: #98FF98;
+            --crema: #FFFDD0;
+            --texto: #333;
+        }
+        
+        body { background-color: var(--crema); color: var(--texto); font-family: 'Segoe UI', sans-serif; min-height: 100vh; }
+        
+        .header-app {
+            background-color: var(--celeste);
+            color: white;
+            padding: 25px;
+            border-radius: 0 0 30px 30px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        .card-cita {
+            background-color: white;
+            border: none;
+            border-left: 8px solid var(--celeste);
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.08);
+            transition: 0.3s;
+        }
+
+        .btn-menta { background-color: var(--menta); border: none; color: #1a5a1a; font-weight: bold; }
+        .btn-menta:hover { background-color: #76e376; transform: scale(1.02); }
+        
+        .img-mascota {
+            width: 70px; height: 70px; 
+            border-radius: 50%;
+            background-color: #f8f9fa;
+            padding: 5px;
+            border: 2px solid var(--menta);
+            object-fit: contain;
+        }
+
+        .badge-id {
+            background: #eee;
+            color: #555;
+            font-size: 0.75rem;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-weight: bold;
+        }
+
+        .select-estado-rapido {
+            font-size: 0.8rem;
+            padding: 2px 5px;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+            background-color: #f9f9f9;
+            cursor: pointer;
+        }
+
+        .info-row { font-size: 0.9rem; margin-bottom: 4px; }
+        .empty-state { text-align: center; padding: 50px; color: #888; width: 100%; }
+    </style>
+</head>
+<body>
+
+<div class="header-app text-center mb-4">
+    <h1 class="fw-bold">🐾 Administrador de Citas 🐾</h1>
+</div>
+
+<div class="container pb-5">
+    <div class="row mb-4 align-items-end g-3">
+        <div class="col-md-5">
+            <label class="form-label fw-bold">Filtrar por estado:</label>
+            <select id="filtroEstadoPrincipal" class="form-select border-2 shadow-sm" onchange="renderizarCitas()">
+                <option value="Todos">Pestaña: Ver Todo 📋</option>
+                <option value="Abierta">Pestaña: Abiertas 🔓</option>
+                <option value="Terminada">Pestaña: Terminadas ✅</option>
+                <option value="Anulada">Pestaña: Anuladas ❌</option>
+            </select>
+        </div>
+        <div class="col text-md-end text-center">
+            <button class="btn btn-menta px-5 py-2 shadow" onclick="abrirModalCrear()">+ AGENDAR NUEVA CITA</button>
+        </div>
+    </div>
+
+    <div id="contenedorCitas" class="row"></div>
+</div>
+
+<div class="modal fade" id="modalCita" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0" style="border-radius: 25px;">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold" id="tituloModal" style="color: var(--celeste)">Agendar Cita</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <form id="formCita">
+                    <input type="hidden" id="editId">
+                    <div class="mb-2"><input type="text" id="nombreMascota" class="form-control" placeholder="Nombre Mascota" required></div>
+                    <div class="mb-2"><input type="text" id="propietario" class="form-control" placeholder="Dueño" required></div>
+                    <div class="mb-2">
+                        <input type="text" id="telefono" class="form-control" placeholder="Teléfono de contacto" 
+                               oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                    </div>
+                    
+                    <div class="row g-2 mb-2">
+                        <div class="col"><label class="small fw-bold">Fecha:</label><input type="date" id="fecha" class="form-control" required></div>
+                        <div class="col"><label class="small fw-bold">Hora:</label><input type="time" id="hora" class="form-control" required></div>
+                    </div>
+
+                    <div class="row g-2 mb-2">
+                        <div class="col">
+                            <label class="small fw-bold">Mascota:</label>
+                            <select id="tipoMascota" class="form-select" required>
+                                <option value="Perro">Perro 🐶</option><option value="Gato">Gato 🐱</option>
+                                <option value="Loro">Loro 🦜</option><option value="Hamster">Hamster 🐹</option>
+                                <option value="Conejo">Conejo 🐰</option><option value="Tortuga">Tortuga 🐢</option>
+                                <option value="Hurón">Hurón 🦦</option><option value="Pez">Pez 🐠</option>
+                                <option value="Iguana">Iguana 🦎</option><option value="Erizo">Erizo 🦔</option>
+                            </select>
+                        </div>
+                        <div class="col">
+                            <label class="small fw-bold">Estado inicial:</label>
+                            <select id="estadoForm" class="form-select">
+                                <option value="Abierta">Abierta 🔓</option>
+                                <option value="Terminada">Terminada ✅</option>
+                                <option value="Anulada">Anulada ❌</option>
+                            </select>
+                        </div>
+                    </div>
+                    <textarea id="sintomas" class="form-control mb-3" placeholder="Síntomas..." rows="2" required></textarea>
+                    <button type="submit" class="btn btn-menta w-100 py-2 shadow-sm">GUARDAR DATOS</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>
